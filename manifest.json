@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "AI MD Exporter",
+  "version": "2.3.0",
+  "description": "Export conversations from ChatGPT, Claude, Gemini, and Grok (including Grok Bots) to clean Markdown (.md) files.",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*"
+      ],
+      "js": ["chatgpt.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://claude.ai/*"
+      ],
+      "js": ["claude.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": ["gemini.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://grok.com/*"
+      ],
+      "js": ["grok.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
