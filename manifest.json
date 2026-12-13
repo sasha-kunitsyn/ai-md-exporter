@@ -1,0 +1,37 @@
+{
+  "manifest_version": 3,
+  "name": "MD AI Chat Exporter (GPT, Claude, Gemini, Grok)",
+  "version": "2.1.0",
+  "description": "Единый экспортер диалогов ChatGPT, Claude, Gemini и Grok в чистый Markdown с текстовыми метками вложений.",
+  "permissions": ["activeTab"],
+  "host_permissions": [
+    "https://chatgpt.com/*",
+    "https://claude.ai/*",
+    "https://gemini.google.com/*",
+    "https://grok.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/*"],
+      "js": ["chatgpt.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://claude.ai/*"],
+      "js": ["claude.js"],
+      "run_at": "document_idle",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://gemini.google.com/*"],
+      "js": ["gemini.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://grok.com/*"],
+      "js": ["grok.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
