@@ -168,8 +168,8 @@
         if (node.width > 0 && node.width < 32 && node.height > 0 && node.height < 32) {
           return '';
         }
-        const alt = (node.getAttribute('alt') || 'изображение').trim();
-        return `\n> 🖼️ **[Изображение в чате: ${alt}]**\n`;
+        const alt = (node.getAttribute('alt') || 'image').trim();
+        return `\n> 🖼️ **[Image in chat: ${alt}]**\n`;
       }
 
       if (tag === 'table') {
@@ -260,7 +260,7 @@
     msgEl.querySelectorAll('img').forEach((img) => {
       if (img.width > 0 && img.width < 32 && img.height > 0 && img.height < 32) return;
       const alt = (img.getAttribute('alt') || 'image').trim();
-      addMarker(`> 🖼️ **[Изображение в чате]:** \`${alt}\``);
+      addMarker(`> 🖼️ **[Image in chat]:** \`${alt}\``);
     });
 
     msgEl.querySelectorAll('[data-testid*="attachment"], [data-testid*="file"], .attachment, a[download]').forEach((el) => {
@@ -269,7 +269,7 @@
         .replace(/\s+/g, ' ')
         .trim();
       if (name && name.length < 150) {
-        addMarker(`> 📎 **[Файл в чате]:** \`${name}\``);
+        addMarker(`> 📎 **[File in chat]:** \`${name}\``);
       }
     });
 
@@ -283,7 +283,7 @@
 
     if (!bodyText && markers.length === 0) return null;
 
-    const roleTitle = role === 'user' ? '### 👤 Вы' : '### ⚡ Grok';
+    const roleTitle = role === 'user' ? '### 👤 You' : '### ⚡ Grok';
     let block = `${roleTitle}\n\n`;
 
     if (markers.length > 0) {
@@ -303,14 +303,14 @@
   async function collectAllMessagesChronologically(btn) {
     const scroller = findScrollContainer();
 
-    // ФАЗА 1: Прокручиваем до самого верха БЕЗ сбора, чтобы подгрузить всю историю
+    // PHASE 1: Scroll to the very top WITHOUT collecting, to load the full history
     if (scroller) {
       let prevCount = getMessageElements().length;
       let prevScrollHeight = scroller.scrollHeight;
       let noGrowthCycles = 0;
 
       for (let step = 0; step < 60; step++) {
-        setButtonLabel(btn, `⏳ К началу (${step + 1})...`);
+        setButtonLabel(btn, `⏳ Scrolling to top (${step + 1})...`);
 
         const firstEl = getMessageElements()[0];
         if (firstEl) {
@@ -335,7 +335,7 @@
       }
     }
 
-    // ФАЗА 2: Собираем строго сверху вниз (Map сохраняет порядок добавления)
+    // PHASE 2: Collect strictly top to bottom (Map preserves insertion order)
     const collected = new Map();
     const captureVisible = () => {
       const msgEls = getMessageElements();
@@ -354,7 +354,7 @@
       let stableBottomChecks = 0;
 
       for (let downStep = 0; downStep < 120; downStep++) {
-        setButtonLabel(btn, `⏳ Сбор (${collected.size})...`);
+        setButtonLabel(btn, `⏳ Collecting (${collected.size})...`);
         const prevTop = scroller.scrollTop;
 
         scroller.scrollTop = Math.min(scroller.scrollHeight, scroller.scrollTop + stepSize);
@@ -377,13 +377,13 @@
 
   async function handleExport() {
     const btn = document.getElementById('ai-md-export-btn');
-    setButtonLabel(btn, '⏳ Сканирование...');
+    setButtonLabel(btn, '⏳ Scanning...');
     btn.disabled = true;
 
     try {
       const bodyMd = await collectAllMessagesChronologically(btn);
       if (!bodyMd.trim()) {
-        alert('Сообщения не найдены. Откройте диалог в Grok и попробуйте снова.');
+        alert('No messages found. Open a conversation in Grok and try again.');
         setButtonLabel(btn, '📥 Export Grok .MD');
         return;
       }
@@ -394,8 +394,8 @@
         .trim() || 'Grok_Chat';
 
       let md = `# ${rawTitle}\n`;
-      md += `*Платформа: Grok (xAI)*  \n`;
-      md += `*Дата экспорта: ${new Date().toLocaleString()}*  \n`;
+      md += `*Platform: Grok (xAI)*  \n`;
+      md += `*Export date: ${new Date().toLocaleString()}*  \n`;
       md += `*URL: ${window.location.href}*\n\n---\n\n`;
       md += bodyMd;
 
@@ -403,11 +403,11 @@
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadTextFile(md, `${safeTitle}_${dateStr}.md`);
 
-      setButtonLabel(btn, '✅ Готово!');
+      setButtonLabel(btn, '✅ Done!');
       setTimeout(() => setButtonLabel(btn, '📥 Export Grok .MD'), 2000);
     } catch (err) {
       console.error('[Grok MD Exporter Error]:', err);
-      alert('Ошибка при экспорте Grok: ' + err.message);
+      alert('Grok export failed: ' + err.message);
       setButtonLabel(btn, '📥 Export Grok .MD');
     } finally {
       btn.disabled = false;

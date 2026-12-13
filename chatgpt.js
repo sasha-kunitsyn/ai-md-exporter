@@ -42,7 +42,7 @@
   }
 
   function extractConvIdFromUrl(pathname) {
-    // Поддерживает /c/<id>, /g/.../c/<id>, /project/.../c/<id> и любые UUID/slug после /c/
+    // Supports /c/<id>, /g/.../c/<id>, /project/.../c/<id>, and any UUID/slug after /c/
     const cMatch = pathname.match(/\/c\/([a-zA-Z0-9_-]+)/);
     if (cMatch) return cMatch[1];
 
@@ -53,7 +53,7 @@
   async function fetchConversationJson(convId) {
     const sessionRes = await fetch('/api/auth/session', { credentials: 'include' });
     if (!sessionRes.ok) {
-      throw new Error(`Сессия не получена (HTTP ${sessionRes.status})`);
+      throw new Error(`Could not get session (HTTP ${sessionRes.status})`);
     }
     const sessionData = await sessionRes.json();
     const accessToken = sessionData?.accessToken;
@@ -75,7 +75,7 @@
         const errBody = await convRes.text();
         detail = errBody.slice(0, 160);
       } catch (_) {}
-      throw new Error(`HTTP ${convRes.status} при запросе диалога ${convId}${detail ? `: ${detail}` : ''}`);
+      throw new Error(`HTTP ${convRes.status} while requesting conversation ${convId}${detail ? `: ${detail}` : ''}`);
     }
 
     return await convRes.json();
@@ -90,8 +90,8 @@
       .trim() || 'ChatGPT_Chat';
 
     let md = `# ${rawTitle}\n`;
-    md += `*Платформа: ChatGPT (DOM fallback)*  \n`;
-    md += `*Дата экспорта: ${new Date().toLocaleString()}*  \n`;
+    md += `*Platform: ChatGPT (DOM fallback)*  \n`;
+    md += `*Export date: ${new Date().toLocaleString()}*  \n`;
     md += `*URL: ${window.location.href}*\n\n---\n\n`;
 
     turns.forEach((el) => {
@@ -103,7 +103,7 @@
       const body = (textEl.innerText || '').trim();
       if (!body) return;
 
-      const roleTitle = role === 'user' ? '### 👤 Вы' : '### 🤖 ChatGPT';
+      const roleTitle = role === 'user' ? '### 👤 You' : '### 🤖 ChatGPT';
       md += `${roleTitle}\n\n${body}\n\n---\n\n`;
     });
 
@@ -115,11 +115,11 @@
     const convId = extractConvIdFromUrl(window.location.pathname);
 
     if (!convId) {
-      alert('Откройте конкретный сохраненный чат (в URL должен быть идентификатор диалога).');
+      alert('Open a specific saved chat (the URL must contain a conversation ID).');
       return;
     }
 
-    setButtonLabel(btn, '⏳ Сборка...');
+    setButtonLabel(btn, '⏳ Exporting...');
     btn.disabled = true;
 
     try {
@@ -132,20 +132,20 @@
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadTextFile(markdown, `${safeTitle}_${dateStr}.md`);
 
-      setButtonLabel(btn, '✅ Готово!');
+      setButtonLabel(btn, '✅ Done!');
       setTimeout(() => setButtonLabel(btn, '📥 Export GPT .MD'), 2000);
     } catch (err) {
-      console.warn('[GPT MD Exporter] API ошибка, пробуем DOM-фоллбэк:', err);
+      console.warn('[GPT MD Exporter] API error, trying DOM fallback:', err);
       const fallback = extractDomFallbackMarkdown();
       if (fallback && fallback.markdown) {
         const safeTitle = fallback.title.replace(/[\\/:*?"<>|]/g, '_').trim();
         const dateStr = new Date().toISOString().slice(0, 10);
         downloadTextFile(fallback.markdown, `${safeTitle}_${dateStr}.md`);
-        setButtonLabel(btn, '✅ Готово (DOM)');
+        setButtonLabel(btn, '✅ Done (DOM)');
         setTimeout(() => setButtonLabel(btn, '📥 Export GPT .MD'), 2000);
       } else {
         console.error('[GPT MD Exporter Error]:', err);
-        alert('Ошибка при экспорте: ' + err.message);
+        alert('Export failed: ' + err.message);
         setButtonLabel(btn, '📥 Export GPT .MD');
       }
     } finally {
@@ -165,14 +165,14 @@
   }
 
   function buildMarkdown(convData) {
-    const title = convData.title || 'Диалог ChatGPT';
+    const title = convData.title || 'ChatGPT Conversation';
     const createDate = convData.create_time
       ? new Date(convData.create_time * 1000).toLocaleString()
       : new Date().toLocaleString();
 
     let md = `# ${title}\n`;
-    md += `*Платформа: ChatGPT*  \n`;
-    md += `*Дата создания чата: ${createDate}*  \n`;
+    md += `*Platform: ChatGPT*  \n`;
+    md += `*Chat created: ${createDate}*  \n`;
     md += `*URL: https://chatgpt.com/c/${convData.conversation_id || extractConvIdFromUrl(window.location.pathname)}*\n\n---\n\n`;
 
     const messages = extractLinearMessages(convData.mapping || {}, convData.current_node);
@@ -189,8 +189,8 @@
 
       const attachments = msg.metadata?.attachments || [];
       for (const att of attachments) {
-        const mime = att.mimeType || att.mime_type || 'файл';
-        markers.push(`> 📎 **[Вложение пользователя]:** \`${att.name}\` *(${mime})*`);
+        const mime = att.mimeType || att.mime_type || 'file';
+        markers.push(`> 📎 **[User attachment]:** \`${att.name}\` *(${mime})*`);
       }
 
       for (const part of parts) {
@@ -199,11 +199,11 @@
         } else if (typeof part === 'object' && part !== null) {
           if (part.content_type === 'image_asset_pointer') {
             if (role === 'user') {
-              markers.push(`> 🖼️ **[Загружено изображение пользователем]**`);
+              markers.push(`> 🖼️ **[Image uploaded by user]**`);
             } else {
               const dallePrompt = part.metadata?.dalle?.prompt;
-              const promptInfo = dallePrompt ? ` *(Промпт: ${dallePrompt})*` : '';
-              markers.push(`> 🎨 **[Сгенерировано изображение ИИ]**${promptInfo}`);
+              const promptInfo = dallePrompt ? ` *(Prompt: ${dallePrompt})*` : '';
+              markers.push(`> 🎨 **[AI-generated image]**${promptInfo}`);
             }
           }
         }
@@ -212,13 +212,13 @@
       let bodyText = textBlocks.join('\n').trim();
       bodyText = bodyText.replace(
         /\[([^\]]+)\]\(sandbox:\/mnt\/data\/([^)]+)\)/g,
-        '[📥 Сгенерированный файл: $2 ($1)]'
+        '[📥 Generated file: $2 ($1)]'
       );
 
       if (!bodyText && markers.length === 0) continue;
       if (role === 'tool' && markers.length === 0) continue;
 
-      const roleTitle = role === 'user' ? '### 👤 Вы' : '### 🤖 ChatGPT';
+      const roleTitle = role === 'user' ? '### 👤 You' : '### 🤖 ChatGPT';
       md += `${roleTitle}\n\n`;
 
       if (role === 'user' && markers.length > 0) {

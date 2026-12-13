@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "MD AI Chat Exporter (GPT, Claude, Gemini, Grok)",
-  "version": "2.1.0",
-  "description": "Единый экспортер диалогов ChatGPT, Claude, Gemini и Grok в чистый Markdown с текстовыми метками вложений.",
+  "version": "2.2.0",
+  "description": "Export ChatGPT, Claude, Gemini, and Grok conversations to clean Markdown with attachment labels.",
   "permissions": ["activeTab"],
   "host_permissions": [
     "https://chatgpt.com/*",

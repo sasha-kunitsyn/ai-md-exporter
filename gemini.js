@@ -31,7 +31,7 @@
     document.body.appendChild(btn);
   }
 
-  // Автоподгрузка верхних сообщений в длинных чатах Gemini
+  // Auto-load older messages in long Gemini chats
   async function ensureFullHistoryLoaded() {
     const scroller =
       document.querySelector('infinite-scroller') ||
@@ -51,7 +51,7 @@
     scroller.scrollTop = scroller.scrollHeight;
   }
 
-  // Конвертер DOM-узлов Gemini в чистый Markdown
+  // Convert Gemini DOM nodes to clean Markdown
   function domToMarkdown(rootNode) {
     if (!rootNode) return '';
 
@@ -91,8 +91,8 @@
       }
 
       if (tag === 'img') {
-        const alt = (node.getAttribute('alt') || 'изображение').trim();
-        return `\n> 🖼️ **[Изображение в чате: ${alt}]**\n`;
+        const alt = (node.getAttribute('alt') || 'image').trim();
+        return `\n> 🖼️ **[Image in chat: ${alt}]**\n`;
       }
 
       if (tag === 'table') {
@@ -192,7 +192,7 @@
     imgs.forEach((img) => {
       if (img.classList.contains('avatar') || img.width < 36) return;
       const alt = img.getAttribute('alt') || 'image';
-      markers.push(`> 🖼️ **[Загружено изображение пользователем]:** \`${alt}\``);
+      markers.push(`> 🖼️ **[Image uploaded by user]:** \`${alt}\``);
     });
 
     const fileChips = userQueryEl.querySelectorAll(
@@ -201,7 +201,7 @@
     fileChips.forEach((chip) => {
       const name = chip.innerText.replace(/\s+/g, ' ').trim();
       if (name) {
-        markers.push(`> 📎 **[Вложение пользователя]:** \`${name}\``);
+        markers.push(`> 📎 **[User attachment]:** \`${name}\``);
       }
     });
 
@@ -211,7 +211,7 @@
   async function handleExport() {
     const btn = document.getElementById('ai-md-export-btn');
     const originalText = btn.textContent;
-    btn.textContent = '⏳ Сканирование...';
+    btn.textContent = '⏳ Scanning...';
     btn.disabled = true;
 
     try {
@@ -219,7 +219,7 @@
 
       const turns = document.querySelectorAll('user-query, model-response');
       if (!turns.length) {
-        alert('Сообщения не найдены. Откройте диалог в Gemini и попробуйте снова.');
+        alert('No messages found. Open a conversation in Gemini and try again.');
         return;
       }
 
@@ -232,8 +232,8 @@
         'Gemini_Chat';
 
       let md = `# ${rawTitle}\n`;
-      md += `*Платформа: Google Gemini*  \n`;
-      md += `*Дата экспорта: ${new Date().toLocaleString()}*  \n`;
+      md += `*Platform: Google Gemini*  \n`;
+      md += `*Export date: ${new Date().toLocaleString()}*  \n`;
       md += `*URL: ${window.location.href}*\n\n---\n\n`;
 
       turns.forEach((turnEl) => {
@@ -249,7 +249,7 @@
           const bodyText = domToMarkdown(textContainer);
           if (!bodyText && !markers.length) return;
 
-          md += `### 👤 Вы\n\n`;
+          md += `### 👤 You\n\n`;
           if (markers.length > 0) md += markers.join('\n') + '\n\n';
           if (bodyText) md += `${bodyText}\n\n`;
           md += `---\n\n`;
@@ -273,11 +273,11 @@
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadTextFile(md, `${safeTitle}_${dateStr}.md`);
 
-      btn.textContent = '✅ Готово!';
+      btn.textContent = '✅ Done!';
       setTimeout(() => (btn.textContent = originalText), 2000);
     } catch (err) {
       console.error('[Gemini MD Exporter Error]:', err);
-      alert('Ошибка при экспорте Gemini: ' + err.message);
+      alert('Gemini export failed: ' + err.message);
       btn.textContent = originalText;
     } finally {
       btn.disabled = false;
@@ -296,7 +296,7 @@
     URL.revokeObjectURL(url);
   }
 
-  // Запускаем проверку по таймеру + MutationObserver (на случай перерисовки body в Angular)
+  // Re-check on a timer (in case Angular re-renders the body)
   injectExportButton();
   setInterval(injectExportButton, 1500);
 })();

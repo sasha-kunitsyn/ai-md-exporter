@@ -34,9 +34,9 @@
     if (cookieMatch) return cookieMatch[1];
 
     const res = await fetch('/api/organizations', { credentials: 'include' });
-    if (!res.ok) throw new Error('Не удалось получить ID организации Claude');
+    if (!res.ok) throw new Error('Could not get the Claude organization ID');
     const orgs = await res.json();
-    if (!orgs || !orgs.length) throw new Error('Список организаций пуст');
+    if (!orgs || !orgs.length) throw new Error('The organization list is empty');
     return orgs[0].uuid;
   }
 
@@ -45,13 +45,13 @@
     const match = window.location.pathname.match(/\/chat\/([a-f0-9-]{36})/i);
 
     if (!match) {
-      alert('Откройте конкретный диалог в Claude (в URL должен быть /chat/...).');
+      alert('Open a specific conversation in Claude (the URL must contain /chat/...).');
       return;
     }
 
     const chatId = match[1];
     const originalText = btn.innerHTML;
-    btn.innerHTML = '⏳ Сборка...';
+    btn.innerHTML = '⏳ Exporting...';
     btn.disabled = true;
 
     try {
@@ -59,7 +59,7 @@
       const convUrl = `/api/organizations/${orgId}/chat_conversations/${chatId}?tree=True&rendering_mode=messages&render_all_tools=true`;
       const convRes = await fetch(convUrl, { credentials: 'include' });
 
-      if (!convRes.ok) throw new Error(`Ошибка загрузки чата (HTTP ${convRes.status})`);
+      if (!convRes.ok) throw new Error(`Failed to load chat (HTTP ${convRes.status})`);
       const convData = await convRes.json();
 
       const markdown = buildMarkdown(convData, chatId);
@@ -70,11 +70,11 @@
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadTextFile(markdown, `${safeTitle}_${dateStr}.md`);
 
-      btn.innerHTML = '✅ Готово!';
+      btn.innerHTML = '✅ Done!';
       setTimeout(() => (btn.innerHTML = originalText), 2000);
     } catch (err) {
       console.error('[Claude MD Exporter Error]:', err);
-      alert('Ошибка при экспорте: ' + err.message);
+      alert('Export failed: ' + err.message);
       btn.innerHTML = originalText;
     } finally {
       btn.disabled = false;
@@ -107,20 +107,20 @@
     return text.replace(
       /<antArtifact[^>]*title="([^"]*)"[^>]*type="([^"]*)"[^>]*>([\s\S]*?)<\/antArtifact>/g,
       (fullMatch, title, type, innerContent) => {
-        return `\n\n> 🧩 **[Артефакт Claude: ${title}]** *(${type})*\n\n\`\`\`\n${innerContent.trim()}\n\`\`\`\n\n`;
+        return `\n\n> 🧩 **[Claude artifact: ${title}]** *(${type})*\n\n\`\`\`\n${innerContent.trim()}\n\`\`\`\n\n`;
       }
     );
   }
 
   function buildMarkdown(convData, chatId) {
-    const title = convData.name || 'Диалог Claude';
+    const title = convData.name || 'Claude Conversation';
     const createDate = convData.created_at
       ? new Date(convData.created_at).toLocaleString()
       : new Date().toLocaleString();
 
     let md = `# ${title}\n`;
-    md += `*Платформа: Claude.ai*  \n`;
-    md += `*Дата создания чата: ${createDate}*  \n`;
+    md += `*Platform: Claude.ai*  \n`;
+    md += `*Chat created: ${createDate}*  \n`;
     md += `*URL: https://claude.ai/chat/${chatId}*\n\n---\n\n`;
 
     const messages = extractLinearMessages(convData);
@@ -134,15 +134,15 @@
 
       const attachments = msg.attachments || [];
       for (const att of attachments) {
-        const fileName = att.file_name || 'Без_имени';
-        const fileType = att.file_type || 'документ';
-        markers.push(`> 📎 **[Вложение пользователя]:** \`${fileName}\` *(${fileType})*`);
+        const fileName = att.file_name || 'Unnamed';
+        const fileType = att.file_type || 'document';
+        markers.push(`> 📎 **[User attachment]:** \`${fileName}\` *(${fileType})*`);
       }
 
       const uploadedFiles = msg.files_v2 || msg.files || [];
       for (const f of uploadedFiles) {
         const fName = f.file_name || 'file';
-        const fKind = f.file_kind === 'image' ? '🖼️ Загружено изображение' : '📎 Прикрепленный файл';
+        const fKind = f.file_kind === 'image' ? '🖼️ Image uploaded' : '📎 Attached file';
         markers.push(`> **[${fKind}]:** \`${fName}\``);
       }
 
@@ -151,16 +151,16 @@
           if (block.type === 'text' && block.text) {
             textBlocks.push(formatClaudeArtifacts(block.text));
           } else if (block.type === 'tool_use' && block.name === 'artifacts') {
-            const artTitle = block.input?.title || 'Без названия';
+            const artTitle = block.input?.title || 'Untitled';
             const artType = block.input?.type || 'artifact';
             const artContent = block.input?.content || '';
             const lang = block.input?.language || '';
             if (artContent) {
               textBlocks.push(
-                `\n> 🧩 **[Артефакт Claude: ${artTitle}]** *(${artType})*\n\n\`\`\`${lang}\n${artContent.trim()}\n\`\`\`\n`
+                `\n> 🧩 **[Claude artifact: ${artTitle}]** *(${artType})*\n\n\`\`\`${lang}\n${artContent.trim()}\n\`\`\`\n`
               );
             } else {
-              markers.push(`> 🧩 **[Обновлен Артефакт Claude]:** \`${artTitle}\``);
+              markers.push(`> 🧩 **[Claude artifact updated]:** \`${artTitle}\``);
             }
           }
         }
@@ -171,7 +171,7 @@
       const bodyText = textBlocks.join('\n\n').trim();
       if (!bodyText && markers.length === 0) continue;
 
-      const roleTitle = sender === 'human' ? '### 👤 Вы' : '### 🤖 Claude';
+      const roleTitle = sender === 'human' ? '### 👤 You' : '### 🤖 Claude';
       md += `${roleTitle}\n\n`;
 
       if (markers.length > 0) md += markers.join('\n') + '\n\n';
