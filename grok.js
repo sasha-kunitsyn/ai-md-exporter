@@ -41,7 +41,30 @@
     root.appendChild(btn);
   }
 
+  function isBotPage() {
+    return (
+      window.location.pathname.startsWith('/bot/') ||
+      Boolean(document.querySelector('[data-testid="bot-transcript-scroller"]'))
+    );
+  }
+
   function getMessageElements() {
+    // 1. Dedicated logic for Grok Bot pages (grok.com/bot/...)
+    const actionSlots = Array.from(document.querySelectorAll('[data-testid="bot-entry-actions-slot"]'));
+    if (actionSlots.length > 0) {
+      const parents = [];
+      const seen = new Set();
+      for (const slot of actionSlots) {
+        const entry = slot.parentElement;
+        if (entry && !seen.has(entry)) {
+          seen.add(entry);
+          parents.push(entry);
+        }
+      }
+      if (parents.length > 0) return parents;
+    }
+
+    // 2. Standard Grok chats (grok.com/c/...)
     const selectors = [
       '[data-message-author-role]',
       '[data-testid^="conversation-turn"]',
@@ -64,8 +87,8 @@
   }
 
   function findScrollContainer() {
-    const firstMsg = getMessageElements()[0] || document.querySelector('main');
     const candidates = [
+      document.querySelector('[data-testid="bot-transcript-scroller"]'),
       document.querySelector('main [class*="overflow-y"]'),
       document.querySelector('[data-testid="chat-history"]'),
       document.querySelector('main'),
@@ -76,7 +99,7 @@
       if (el.scrollHeight > el.clientHeight + 40) return el;
     }
 
-    let el = firstMsg;
+    let el = getMessageElements()[0] || document.querySelector('main');
     while (el && el !== document.body) {
       const style = window.getComputedStyle(el);
       if (
@@ -97,6 +120,18 @@
   }
 
   function detectRole(el, index) {
+    // Grok Bot pages (/bot/...)
+    if (
+      el.getAttribute('data-testid') === 'user-message' ||
+      el.querySelector('[data-testid="user-message"]')
+    ) {
+      return 'user';
+    }
+    if (isBotPage() && el.querySelector('[data-testid="bot-entry-actions-slot"]')) {
+      return 'assistant';
+    }
+
+    // Standard chats (/c/...)
     const attrRole = (el.getAttribute('data-message-author-role') || '').toLowerCase();
     if (attrRole === 'user' || attrRole === 'human') return 'user';
     if (attrRole === 'assistant' || attrRole === 'grok' || attrRole === 'model') return 'assistant';
@@ -140,9 +175,12 @@
       if (node.nodeType !== Node.ELEMENT_NODE) return '';
 
       const tag = node.tagName.toLowerCase();
+      const testId = node.getAttribute('data-testid') || '';
 
       if (
         ['button', 'svg', 'style', 'script', 'noscript', 'textarea', 'input'].includes(tag) ||
+        testId === 'bot-entry-actions-slot' ||
+        testId === 'bot-transcript-file-card' ||
         node.getAttribute('aria-hidden') === 'true' ||
         node.classList?.contains('sr-only') ||
         node.classList?.contains('visually-hidden')
@@ -263,15 +301,19 @@
       addMarker(`> 🖼️ **[Image in chat]:** \`${alt}\``);
     });
 
-    msgEl.querySelectorAll('[data-testid*="attachment"], [data-testid*="file"], .attachment, a[download]').forEach((el) => {
-      if (el.tagName.toLowerCase() === 'img') return;
-      const name = (el.getAttribute('download') || el.textContent || '')
-        .replace(/\s+/g, ' ')
-        .trim();
-      if (name && name.length < 150) {
-        addMarker(`> 📎 **[File in chat]:** \`${name}\``);
-      }
-    });
+    msgEl
+      .querySelectorAll(
+        '[data-testid="bot-transcript-file-card"], [data-testid*="attachment"], [data-testid*="file"], .attachment, a[download]'
+      )
+      .forEach((el) => {
+        if (el.tagName.toLowerCase() === 'img') return;
+        const name = (el.getAttribute('download') || el.textContent || '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        if (name && name.length < 150) {
+          addMarker(`> 📎 **[File in chat]:** \`${name}\``);
+        }
+      });
 
     return markers;
   }
@@ -303,14 +345,14 @@
   async function collectAllMessagesChronologically(btn) {
     const scroller = findScrollContainer();
 
-    // PHASE 1: Scroll to the very top WITHOUT collecting, to load the full history
+    // PHASE 1: Scroll to the very top without capturing to load full history
     if (scroller) {
       let prevCount = getMessageElements().length;
       let prevScrollHeight = scroller.scrollHeight;
       let noGrowthCycles = 0;
 
-      for (let step = 0; step < 60; step++) {
-        setButtonLabel(btn, `⏳ Scrolling to top (${step + 1})...`);
+      for (let step = 0; step < 200; step++) {
+        setButtonLabel(btn, `⏳ Scrolling up (${step + 1})...`);
 
         const firstEl = getMessageElements()[0];
         if (firstEl) {
@@ -335,7 +377,7 @@
       }
     }
 
-    // PHASE 2: Collect strictly top to bottom (Map preserves insertion order)
+    // PHASE 2: Capture strictly top-to-bottom (Map preserves insertion order)
     const collected = new Map();
     const captureVisible = () => {
       const msgEls = getMessageElements();
@@ -350,22 +392,42 @@
     captureVisible();
 
     if (scroller) {
-      const stepSize = Math.max(400, Math.floor(scroller.clientHeight * 0.7));
+      const stepSize = Math.max(450, Math.floor(scroller.clientHeight * 0.75));
       let stableBottomChecks = 0;
 
-      for (let downStep = 0; downStep < 120; downStep++) {
+      for (let downStep = 0; downStep < 1500; downStep++) {
         setButtonLabel(btn, `⏳ Collecting (${collected.size})...`);
         const prevTop = scroller.scrollTop;
+        const prevHeight = scroller.scrollHeight;
+        const prevCollected = collected.size;
 
         scroller.scrollTop = Math.min(scroller.scrollHeight, scroller.scrollTop + stepSize);
         triggerScrollEvents(scroller, stepSize);
         await new Promise((r) => setTimeout(r, 350));
         captureVisible();
 
-        const atBottom = scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 10;
-        if (atBottom || scroller.scrollTop === prevTop) {
-          stableBottomChecks++;
-          if (stableBottomChecks >= 2) break;
+        const atBottom = scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 15;
+        const stuck = scroller.scrollTop === prevTop;
+
+        if (atBottom || stuck) {
+          // Nudge the last rendered element in case virtualization is still loading newer messages
+          const visibleEls = getMessageElements();
+          const lastEl = visibleEls[visibleEls.length - 1];
+          if (lastEl) {
+            lastEl.scrollIntoView({ behavior: 'instant', block: 'end' });
+          }
+          scroller.scrollTop = scroller.scrollHeight;
+          triggerScrollEvents(scroller, stepSize);
+          await new Promise((r) => setTimeout(r, 650));
+          captureVisible();
+
+          const grew = scroller.scrollHeight > prevHeight + 20 || collected.size > prevCollected;
+          if (grew) {
+            stableBottomChecks = 0;
+          } else {
+            stableBottomChecks++;
+            if (stableBottomChecks >= 5) break;
+          }
         } else {
           stableBottomChecks = 0;
         }
@@ -383,7 +445,7 @@
     try {
       const bodyMd = await collectAllMessagesChronologically(btn);
       if (!bodyMd.trim()) {
-        alert('No messages found. Open a conversation in Grok and try again.');
+        alert('No messages found. Open a Grok conversation and try again.');
         setButtonLabel(btn, '📥 Export Grok .MD');
         return;
       }
@@ -395,7 +457,7 @@
 
       let md = `# ${rawTitle}\n`;
       md += `*Platform: Grok (xAI)*  \n`;
-      md += `*Export date: ${new Date().toLocaleString()}*  \n`;
+      md += `*Export date: ${new Date().toLocaleString('en-US')}*  \n`;
       md += `*URL: ${window.location.href}*\n\n---\n\n`;
       md += bodyMd;
 
@@ -407,7 +469,7 @@
       setTimeout(() => setButtonLabel(btn, '📥 Export Grok .MD'), 2000);
     } catch (err) {
       console.error('[Grok MD Exporter Error]:', err);
-      alert('Grok export failed: ' + err.message);
+      alert('Grok export error: ' + err.message);
       setButtonLabel(btn, '📥 Export Grok .MD');
     } finally {
       btn.disabled = false;

@@ -1,24 +1,36 @@
 (function () {
+  function setButtonLabel(btn, text) {
+    while (btn.firstChild) {
+      btn.removeChild(btn.firstChild);
+    }
+    btn.appendChild(document.createTextNode(text));
+  }
+
   function injectExportButton() {
     if (document.getElementById('ai-md-export-btn')) return;
+    const root = document.body || document.documentElement;
+    if (!root) return;
 
     const btn = document.createElement('button');
-    btn.id = 'ai-md-export-btn';
-    btn.innerHTML = '📥 Export Claude .MD';
+    btn.setAttribute('id', 'ai-md-export-btn');
+    btn.setAttribute('type', 'button');
+    setButtonLabel(btn, '📥 Export Claude .MD');
+
     Object.assign(btn.style, {
       position: 'fixed',
       bottom: '24px',
       right: '24px',
-      zIndex: '9999',
+      zIndex: '2147483647',
       padding: '10px 16px',
       backgroundColor: '#d97757',
       color: '#ffffff',
       border: 'none',
       borderRadius: '8px',
       fontSize: '14px',
+      fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
       fontWeight: '600',
       cursor: 'pointer',
-      boxShadow: '0 4px 12px rgba(0,0,0,0.25)',
+      boxShadow: '0 4px 12px rgba(0,0,0,0.35)',
       transition: 'opacity 0.2s'
     });
 
@@ -26,177 +38,121 @@
     btn.onmouseleave = () => (btn.style.opacity = '1');
     btn.onclick = handleExport;
 
-    document.body.appendChild(btn);
+    root.appendChild(btn);
   }
 
-  async function getOrganizationId() {
-    const cookieMatch = document.cookie.match(/lastActiveOrg=([a-f0-9-]{36})/i);
-    if (cookieMatch) return cookieMatch[1];
+  async function fetchClaudeConversation(chatId) {
+    const orgRes = await fetch('/api/organizations', { credentials: 'include' });
+    if (!orgRes.ok) {
+      throw new Error(`Failed to fetch organizations (HTTP ${orgRes.status})`);
+    }
+    const orgs = await orgRes.json();
+    const orgId = orgs?.[0]?.uuid;
+    if (!orgId) {
+      throw new Error('Organization ID not found.');
+    }
 
-    const res = await fetch('/api/organizations', { credentials: 'include' });
-    if (!res.ok) throw new Error('Could not get the Claude organization ID');
-    const orgs = await res.json();
-    if (!orgs || !orgs.length) throw new Error('The organization list is empty');
-    return orgs[0].uuid;
+    const convRes = await fetch(
+      `/api/organizations/${orgId}/chat_conversations/${chatId}?tree=True&rendering_mode=messages`,
+      { credentials: 'include' }
+    );
+    if (!convRes.ok) {
+      throw new Error(`Failed to fetch conversation (HTTP ${convRes.status})`);
+    }
+    return await convRes.json();
+  }
+
+  function buildClaudeMarkdown(data) {
+    const title = data.name || 'Claude Conversation';
+    const created = data.created_at
+      ? new Date(data.created_at).toLocaleString('en-US')
+      : new Date().toLocaleString('en-US');
+
+    let md = `# ${title}\n`;
+    md += `*Platform: Claude (Anthropic)*  \n`;
+    md += `*Chat created: ${created}*  \n`;
+    md += `*Export date: ${new Date().toLocaleString('en-US')}*  \n`;
+    md += `*URL: ${window.location.href}*\n\n---\n\n`;
+
+    const messages = data.chat_messages || [];
+    for (const msg of messages) {
+      const isUser = msg.sender === 'human';
+      const roleTitle = isUser ? '### 👤 You' : '### 🟠 Claude';
+      const markers = [];
+
+      if (Array.isArray(msg.attachments)) {
+        for (const att of msg.attachments) {
+          markers.push(`> 📎 **[Attachment]:** \`${att.file_name || 'file'}\``);
+        }
+      }
+      if (Array.isArray(msg.files)) {
+        for (const f of msg.files) {
+          markers.push(`> 📎 **[File]:** \`${f.file_name || 'file'}\``);
+        }
+      }
+
+      let bodyText = (msg.text || '').trim();
+      if (!bodyText && Array.isArray(msg.content)) {
+        bodyText = msg.content
+          .filter((c) => c.type === 'text' && c.text)
+          .map((c) => c.text)
+          .join('\n\n')
+          .trim();
+      }
+
+      if (!bodyText && markers.length === 0) continue;
+
+      md += `${roleTitle}\n\n`;
+      if (markers.length > 0) md += markers.join('\n') + '\n\n';
+      if (bodyText) md += `${bodyText}\n\n`;
+      md += `---\n\n`;
+    }
+
+    return { title, markdown: md };
   }
 
   async function handleExport() {
     const btn = document.getElementById('ai-md-export-btn');
-    const match = window.location.pathname.match(/\/chat\/([a-f0-9-]{36})/i);
-
+    const match = window.location.pathname.match(/\/chat\/([a-zA-Z0-9_-]+)/);
     if (!match) {
-      alert('Open a specific conversation in Claude (the URL must contain /chat/...).');
+      alert('Please open a saved Claude conversation first.');
       return;
     }
 
-    const chatId = match[1];
-    const originalText = btn.innerHTML;
-    btn.innerHTML = '⏳ Exporting...';
+    setButtonLabel(btn, '⏳ Exporting...');
     btn.disabled = true;
 
     try {
-      const orgId = await getOrganizationId();
-      const convUrl = `/api/organizations/${orgId}/chat_conversations/${chatId}?tree=True&rendering_mode=messages&render_all_tools=true`;
-      const convRes = await fetch(convUrl, { credentials: 'include' });
+      const data = await fetchClaudeConversation(match[1]);
+      const { title, markdown } = buildClaudeMarkdown(data);
 
-      if (!convRes.ok) throw new Error(`Failed to load chat (HTTP ${convRes.status})`);
-      const convData = await convRes.json();
-
-      const markdown = buildMarkdown(convData, chatId);
-
-      const safeTitle = (convData.name || 'Claude_Chat')
-        .replace(/[\\/:*?"<>|]/g, '_')
-        .trim();
+      const safeTitle = title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 80).trim();
       const dateStr = new Date().toISOString().slice(0, 10);
       downloadTextFile(markdown, `${safeTitle}_${dateStr}.md`);
 
-      btn.innerHTML = '✅ Done!';
-      setTimeout(() => (btn.innerHTML = originalText), 2000);
+      setButtonLabel(btn, '✅ Done!');
+      setTimeout(() => setButtonLabel(btn, '📥 Export Claude .MD'), 2000);
     } catch (err) {
       console.error('[Claude MD Exporter Error]:', err);
-      alert('Export failed: ' + err.message);
-      btn.innerHTML = originalText;
+      alert('Claude export error: ' + err.message);
+      setButtonLabel(btn, '📥 Export Claude .MD');
     } finally {
       btn.disabled = false;
     }
-  }
-
-  function extractLinearMessages(convData) {
-    const allMessages = convData.chat_messages || [];
-    if (!allMessages.length) return [];
-
-    const leafId = convData.current_leaf_message_uuid;
-    if (leafId) {
-      const msgMap = new Map();
-      for (const m of allMessages) msgMap.set(m.uuid, m);
-
-      const thread = [];
-      let currId = leafId;
-      while (currId && msgMap.has(currId)) {
-        const msg = msgMap.get(currId);
-        thread.push(msg);
-        currId = msg.parent_message_uuid;
-      }
-      if (thread.length > 0) return thread.reverse();
-    }
-    return [...allMessages].sort((a, b) => (a.index ?? 0) - (b.index ?? 0));
-  }
-
-  function formatClaudeArtifacts(text) {
-    if (!text) return '';
-    return text.replace(
-      /<antArtifact[^>]*title="([^"]*)"[^>]*type="([^"]*)"[^>]*>([\s\S]*?)<\/antArtifact>/g,
-      (fullMatch, title, type, innerContent) => {
-        return `\n\n> 🧩 **[Claude artifact: ${title}]** *(${type})*\n\n\`\`\`\n${innerContent.trim()}\n\`\`\`\n\n`;
-      }
-    );
-  }
-
-  function buildMarkdown(convData, chatId) {
-    const title = convData.name || 'Claude Conversation';
-    const createDate = convData.created_at
-      ? new Date(convData.created_at).toLocaleString()
-      : new Date().toLocaleString();
-
-    let md = `# ${title}\n`;
-    md += `*Platform: Claude.ai*  \n`;
-    md += `*Chat created: ${createDate}*  \n`;
-    md += `*URL: https://claude.ai/chat/${chatId}*\n\n---\n\n`;
-
-    const messages = extractLinearMessages(convData);
-
-    for (const msg of messages) {
-      const sender = msg.sender;
-      if (!sender) continue;
-
-      const markers = [];
-      const textBlocks = [];
-
-      const attachments = msg.attachments || [];
-      for (const att of attachments) {
-        const fileName = att.file_name || 'Unnamed';
-        const fileType = att.file_type || 'document';
-        markers.push(`> 📎 **[User attachment]:** \`${fileName}\` *(${fileType})*`);
-      }
-
-      const uploadedFiles = msg.files_v2 || msg.files || [];
-      for (const f of uploadedFiles) {
-        const fName = f.file_name || 'file';
-        const fKind = f.file_kind === 'image' ? '🖼️ Image uploaded' : '📎 Attached file';
-        markers.push(`> **[${fKind}]:** \`${fName}\``);
-      }
-
-      if (Array.isArray(msg.content) && msg.content.length > 0) {
-        for (const block of msg.content) {
-          if (block.type === 'text' && block.text) {
-            textBlocks.push(formatClaudeArtifacts(block.text));
-          } else if (block.type === 'tool_use' && block.name === 'artifacts') {
-            const artTitle = block.input?.title || 'Untitled';
-            const artType = block.input?.type || 'artifact';
-            const artContent = block.input?.content || '';
-            const lang = block.input?.language || '';
-            if (artContent) {
-              textBlocks.push(
-                `\n> 🧩 **[Claude artifact: ${artTitle}]** *(${artType})*\n\n\`\`\`${lang}\n${artContent.trim()}\n\`\`\`\n`
-              );
-            } else {
-              markers.push(`> 🧩 **[Claude artifact updated]:** \`${artTitle}\``);
-            }
-          }
-        }
-      } else if (typeof msg.text === 'string' && msg.text.trim()) {
-        textBlocks.push(formatClaudeArtifacts(msg.text));
-      }
-
-      const bodyText = textBlocks.join('\n\n').trim();
-      if (!bodyText && markers.length === 0) continue;
-
-      const roleTitle = sender === 'human' ? '### 👤 You' : '### 🤖 Claude';
-      md += `${roleTitle}\n\n`;
-
-      if (markers.length > 0) md += markers.join('\n') + '\n\n';
-      if (bodyText) md += `${bodyText}\n\n`;
-
-      md += `---\n\n`;
-    }
-    return md;
   }
 
   function downloadTextFile(text, filename) {
     const blob = new Blob([text], { type: 'text/markdown;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
+    a.setAttribute('href', url);
+    a.setAttribute('download', filename);
+    document.documentElement.appendChild(a);
     a.click();
-    document.body.removeChild(a);
+    document.documentElement.removeChild(a);
     URL.revokeObjectURL(url);
   }
 
   injectExportButton();
-  new MutationObserver(() => injectExportButton()).observe(document.body, {
-    childList: true,
-    subtree: true
-  });
+  setInterval(injectExportButton, 1500);
 })();

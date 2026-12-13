@@ -1,15 +1,15 @@
 # AI MD Exporter
 
-**MD AI Chat Exporter v2.2.0**
+**AI MD Exporter v2.3.0**
 
-A Chrome extension (Manifest V3) that exports conversations from **ChatGPT**, **Claude**, **Gemini**, and **Grok** into clean Markdown files with attachment markers. It runs locally in your browser: no analytics and no external servers.
+A lightweight Chrome extension (Manifest V3) to export conversations from **ChatGPT**, **Claude**, **Gemini**, and **Grok** (including Grok Bots) into clean Markdown (`.md`) files ready for Obsidian, GitHub, or any local knowledge base. It runs locally in your browser: no analytics and no external servers.
 
-## Supported platforms
+## Supported Platforms
 
-- `chatgpt.com`
-- `claude.ai`
-- `gemini.google.com`
-- `grok.com`
+- **ChatGPT** (`chatgpt.com`, `chat.openai.com`) — API-first export with automatic DOM fallback.
+- **Claude** (`claude.ai`) — API-based export with attachment markers.
+- **Gemini** (`gemini.google.com`) — DOM-based export with automatic history scroll-up.
+- **Grok** (`grok.com/c/...` and `grok.com/bot/...`) — Two-phase chronological DOM collector supporting both standard chats and Grok Bots.
 
 ## Installation (Chrome Developer Mode)
 
@@ -18,6 +18,10 @@ A Chrome extension (Manifest V3) that exports conversations from **ChatGPT**, **
 3. Enable **Developer mode** (top right).
 4. Click **Load unpacked** and select the unzipped folder.
 5. Open any supported chat. The export button will appear on the page.
+
+## Usage
+
+Open any saved conversation on a supported platform and click the floating **Export ... .MD** button in the bottom-right corner. The transcript will download automatically in its original conversation language with standardized English metadata headers.
 
 ## License
 
